@@ -1,0 +1,54 @@
+{
+  "search_metadata": {"status": "Success"},
+  "properties": [
+    {
+      "type": "hotel",
+      "name": "Riverside Inn & Suites",
+      "link": "https://example.com/riverside",
+      "property_token": "tok-hotel-1",
+      "gps_coordinates": {"latitude": 30.26, "longitude": -97.74},
+      "rate_per_night": {
+        "extracted_display_price": 120,
+        "extracted_lowest": 131,
+        "extracted_before_taxes_fees": 112,
+        "extracted_after_taxes_fees": 131
+      },
+      "extracted_hotel_class": 3,
+      "overall_rating": 4.1,
+      "reviews": 830
+    },
+    {
+      "type": "hotel",
+      "name": "Starlite Motel",
+      "link": "https://example.com/starlite",
+      "property_token": "tok-motel-1",
+      "gps_coordinates": {"latitude": 30.3, "longitude": -97.7},
+      "rate_per_night": {"extracted_display_price": 64},
+      "extracted_hotel_class": 2
+    },
+    {
+      "type": "vacation rental",
+      "name": "Cozy Bungalow near Downtown",
+      "link": "https://example.com/bungalow",
+      "property_token": "tok-rental-1",
+      "gps_coordinates": {"latitude": 30.25, "longitude": -97.75},
+      "rate_per_night": {"extracted_before_taxes_fees": 139},
+      "essential_info": ["Entire home", "Sleeps 4"]
+    },
+    {
+      "type": "hotel",
+      "name": "Sold Out Plaza",
+      "property_token": "tok-no-rate",
+      "gps_coordinates": {"latitude": 30.27, "longitude": -97.73},
+      "extracted_hotel_class": 4
+    },
+    {
+      "type": "hotel",
+      "name": "Mystery Lodge",
+      "property_token": "tok-no-gps",
+      "rate_per_night": {"extracted_before_taxes_fees": 90},
+      "extracted_hotel_class": 2
+    }
+  ],
+  "serpapi_pagination": {"current_from": 1, "current_to": 20, "next_page_token": "CBI="}
+}

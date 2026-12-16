@@ -1,0 +1,23 @@
+{
+  "search_metadata": {"status": "Success"},
+  "properties": [
+    {
+      "type": "hotel",
+      "name": "Riverside Inn & Suites",
+      "property_token": "tok-hotel-1",
+      "gps_coordinates": {"latitude": 30.26, "longitude": -97.74},
+      "rate_per_night": {"extracted_before_taxes_fees": 112},
+      "extracted_hotel_class": 3
+    },
+    {
+      "type": "hotel",
+      "name": "Grand Central Hotel",
+      "link": "https://example.com/grand",
+      "property_token": "tok-hotel-2",
+      "gps_coordinates": {"latitude": 30.268, "longitude": -97.743},
+      "rate_per_night": {"extracted_before_taxes_fees": 210},
+      "extracted_hotel_class": 4
+    }
+  ],
+  "serpapi_pagination": {"current_from": 21, "current_to": 40}
+}

@@ -30,7 +30,7 @@ class Listing(Base):
     source: Mapped[str] = mapped_column(String(50))
     source_listing_id: Mapped[str] = mapped_column(String(200))
     name: Mapped[str] = mapped_column(String(300))
-    kind: Mapped[str] = mapped_column(String(20))  # hotel | motel | airbnb
+    kind: Mapped[str] = mapped_column(String(20))  # hotel | motel | rental
     star_class: Mapped[int | None]  # NULL for unrated places (e.g. Airbnb)
     lat: Mapped[float]
     lng: Mapped[float]

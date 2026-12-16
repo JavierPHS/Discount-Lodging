@@ -3,8 +3,8 @@
 Search a city and a night, and find lodging that is unusually cheap *compared to similar places*,
 not just cheap in absolute terms.
 
-**Status: Milestone 1.** Synthetic data end to end: Postgres, FastAPI, a swappable data-source
-adapter, and SQL deal scoring. No frontend, LLM, or real data yet.
+**Status: Milestone 2.** Real Google Hotels prices (via SerpApi) alongside the synthetic data
+source. No frontend or LLM features yet.
 
 ## Quickstart
 
@@ -14,12 +14,15 @@ Requires Docker and Python 3.11+.
 docker compose up -d                      # Postgres (+ pgvector), also creates staydip_test
 
 cd backend
-python -m venv .venv && source .venv/bin/activate
+python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 uvicorn app.main:app --reload             # API docs at http://localhost:8000/docs
 ```
 
-In another terminal:
+Easiest way to try it: open `http://localhost:8000/docs`, expand `POST /ingest`, click
+"Try it out", then do the same for `GET /deals`.
+
+Or with curl (Mac/Linux):
 
 ```bash
 curl -X POST localhost:8000/ingest -H 'content-type: application/json' \
@@ -34,15 +37,39 @@ Run the tests (they use the separate `staydip_test` database):
 cd backend && pytest
 ```
 
-> If you already created the Postgres volume before `db/init.sql` existed, create the test
-> database by hand: `docker compose exec db createdb -U staydip staydip_test`
+## Using real data (Google Hotels via SerpApi)
+
+Google has no public price-search API, so this uses [SerpApi](https://serpapi.com), which fetches
+and parses Google Hotels for you.
+
+1. Create a SerpApi account and copy your API key from the dashboard.
+2. Copy `.env.example` to `.env` in the repo root and set `SERPAPI_API_KEY=your-key`.
+   `.env` is gitignored. Never commit a real key.
+3. Restart the server, then ingest with `"source": "google_hotels"`:
+
+```bash
+curl -X POST localhost:8000/ingest -H 'content-type: application/json' \
+  -d '{"city": "Austin", "stay_date": "2027-01-16", "source": "google_hotels"}'
+```
+
+**Mind your quota.** SerpApi's free plan is 250 searches a month (50 an hour). Every page of
+results (about 20 properties) is one search, and the adapter fetches up to 3 pages, so one
+ingest costs up to 3. To protect the quota, metered sources are not re-fetched for the same
+city and night within `INGEST_MIN_INTERVAL_MINUTES` (default 360); the response says
+`"skipped": true` when that happens. Pass `"force": true` to override.
+
+Prices are compared **before taxes and fees** where Google provides that figure.
 
 ## How it works
 
 - `app/adapters/` — every data provider implements `LodgingSource` and returns `RawListing`s.
-  The rest of the app never knows which provider it is talking to. `fixture.py` is fake data
-  with planted bargains. A real provider is one new file plus one line in `adapters/__init__.py`.
-- `app/ingest.py` — upserts listings, appends a price snapshot (history is never overwritten).
+  The rest of the app never knows which provider it is talking to.
+  - `fixture.py` — fake data with planted bargains (free, deterministic).
+  - `google_hotels.py` — SerpApi's Google Hotels engine: pagination, price extraction,
+    hotel/motel/rental classification, error handling that never leaks the API key.
+  - `__init__.py` — `get_source()` is the registry. A new provider is one file plus one branch.
+- `app/ingest.py` — upserts listings, appends a price snapshot (history is never overwritten),
+  and skips metered sources whose data is still fresh.
 - `app/scoring.py` — one SQL query: latest snapshot per listing, median price per
   (kind, star class), and how far below that median each listing is.
 - `app/main.py` — `/health`, `POST /ingest`, `GET /deals`.
@@ -50,8 +77,9 @@ cd backend && pytest
 ## Roadmap
 
 1. [x] Vertical slice on synthetic data
-2. [ ] Alembic migrations (replace `create_all`) and a real data adapter
-3. [ ] LLM query parsing ("quiet, pet-friendly, under $90") into structured filters
-4. [ ] Review-risk agent plus a labeled eval set
-5. [ ] pgvector semantic search
-6. [ ] Next.js frontend, Langfuse tracing, scheduled snapshots and alerts, AWS deployment
+2. [x] Real data adapter (Google Hotels via SerpApi) with quota protection
+3. [ ] Alembic migrations (replace `create_all`)
+4. [ ] LLM query parsing ("quiet, pet-friendly, under $90") into structured filters
+5. [ ] Review-risk agent plus a labeled eval set
+6. [ ] pgvector semantic search
+7. [ ] Next.js frontend, Langfuse tracing, scheduled snapshots and alerts, AWS deployment

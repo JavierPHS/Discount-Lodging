@@ -17,7 +17,7 @@ CITY_CENTERS = {
 DEFAULT_CENTER = (34.0522, -118.2437)
 
 BASE_PRICE = {1: 55.0, 2: 80.0, 3: 120.0, 4: 190.0}
-AIRBNB_BASE_PRICE = 110.0
+RENTAL_BASE_PRICE = 110.0
 
 ADJECTIVES = ["Sunset", "Harbor", "Maple", "Grand", "Quiet", "Old Town", "Lakeside", "Summit"]
 NOUNS = ["Inn", "Lodge", "Suites", "Retreat", "House", "Stay", "Court", "Plaza"]
@@ -25,6 +25,7 @@ NOUNS = ["Inn", "Lodge", "Suites", "Retreat", "House", "Stay", "Court", "Plaza"]
 
 class FixtureSource:
     name = "fixture"
+    metered = False
 
     def __init__(self, listing_count: int = 60):
         self.listing_count = listing_count
@@ -37,13 +38,13 @@ class FixtureSource:
         for i in range(self.listing_count):
             # Attributes depend only on (city, i) so a listing is the same place every day.
             attrs = random.Random(f"{city.lower()}:{i}")
-            kind = attrs.choices(["hotel", "motel", "airbnb"], weights=[50, 25, 25])[0]
+            kind = attrs.choices(["hotel", "motel", "rental"], weights=[50, 25, 25])[0]
             if kind == "hotel":
                 star_class, base = (s := attrs.choice([2, 3, 4])), BASE_PRICE[s]
             elif kind == "motel":
                 star_class, base = (s := attrs.choice([1, 2])), BASE_PRICE[s]
             else:
-                star_class, base = None, AIRBNB_BASE_PRICE
+                star_class, base = None, RENTAL_BASE_PRICE
             name = f"{attrs.choice(ADJECTIVES)} {attrs.choice(NOUNS)}"
             lat = center[0] + attrs.uniform(-0.05, 0.05)
             lng = center[1] + attrs.uniform(-0.05, 0.05)

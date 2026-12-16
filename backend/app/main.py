@@ -1,20 +1,21 @@
 from contextlib import asynccontextmanager
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.adapters import get_source
+from app.adapters import SourceError, SourceNotAvailable, get_source
+from app.config import settings
 from app.db import engine, get_session
-from app.ingest import ingest
+from app.ingest import ingest_if_stale
 from app.models import Base
 from app.scoring import find_deals
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Step 1 only. Replaced by Alembic migrations in the next milestone.
+    # Still create_all. Replaced by Alembic migrations in the next milestone.
     Base.metadata.create_all(engine)
     yield
 
@@ -26,6 +27,7 @@ class IngestIn(BaseModel):
     city: str
     stay_date: date
     source: str = "fixture"
+    force: bool = False  # ignore the freshness guard on metered sources
 
 
 class IngestOut(BaseModel):
@@ -33,6 +35,7 @@ class IngestOut(BaseModel):
     city: str
     stay_date: date
     listings_ingested: int
+    skipped: bool = False  # True if recent data already existed and no search was spent
 
 
 class DealOut(BaseModel):
@@ -60,14 +63,27 @@ def health():
 def ingest_endpoint(body: IngestIn, session: Session = Depends(get_session)):
     try:
         source = get_source(body.source)
-    except KeyError:
-        raise HTTPException(status_code=400, detail=f"Unknown source: {body.source}")
-    count = ingest(session, source, body.city, body.stay_date)
+    except SourceNotAvailable as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    try:
+        count, skipped = ingest_if_stale(
+            session,
+            source,
+            body.city,
+            body.stay_date,
+            min_interval=timedelta(minutes=settings.ingest_min_interval_minutes),
+            force=body.force,
+        )
+    except SourceError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+
     return IngestOut(
         source=body.source,
         city=body.city,
         stay_date=body.stay_date,
         listings_ingested=count,
+        skipped=skipped,
     )
 
 
