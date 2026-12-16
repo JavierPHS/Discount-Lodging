@@ -19,6 +19,8 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload             # API docs at http://localhost:8000/docs
 ```
 
+`GET /deals` hides synthetic data unless you pass `source=fixture` (see "Fake data vs real data" below).
+
 Easiest way to try it: open `http://localhost:8000/docs`, expand `POST /ingest`, click
 "Try it out", then do the same for `GET /deals`.
 
@@ -28,7 +30,7 @@ Or with curl (Mac/Linux):
 curl -X POST localhost:8000/ingest -H 'content-type: application/json' \
   -d '{"city": "Austin", "stay_date": "2027-01-16"}'
 
-curl 'localhost:8000/deals?city=Austin&stay_date=2027-01-16&min_discount=0.2'
+curl 'localhost:8000/deals?city=Austin&stay_date=2027-01-16&min_discount=0.2&source=fixture'
 ```
 
 Run the tests (they use the separate `staydip_test` database):
@@ -60,6 +62,26 @@ city and night within `INGEST_MIN_INTERVAL_MINUTES` (default 360); the response 
 
 Prices are compared **before taxes and fees** where Google provides that figure.
 
+## Fake data vs real data
+
+The synthetic `fixture` source is for development and tests. So it can't pollute real results,
+`GET /deals` **excludes it by default**, and every listing is compared only against listings
+from the sources being queried:
+
+| Request | Listings used |
+|---|---|
+| `/deals?city=...&stay_date=...` | all real sources (everything except `fixture`) |
+| `...&source=google_hotels` | Google Hotels only |
+| `...&source=fixture` | synthetic data only |
+
+Each result includes its `source`. An unknown source name returns a 400.
+
+Fake rows are never deleted automatically. To remove them from your dev database:
+
+```bash
+docker compose exec db psql -U staydip -d staydip -c "DELETE FROM price_snapshots WHERE listing_id IN (SELECT id FROM listings WHERE source = 'fixture'); DELETE FROM listings WHERE source = 'fixture';"
+```
+
 ## How it works
 
 - `app/adapters/` — every data provider implements `LodgingSource` and returns `RawListing`s.
@@ -71,7 +93,7 @@ Prices are compared **before taxes and fees** where Google provides that figure.
 - `app/ingest.py` — upserts listings, appends a price snapshot (history is never overwritten),
   and skips metered sources whose data is still fresh.
 - `app/scoring.py` — one SQL query: latest snapshot per listing, median price per
-  (kind, star class), and how far below that median each listing is.
+  (kind, star class) among the selected sources, and how far below that median each listing is.
 - `app/main.py` — `/health`, `POST /ingest`, `GET /deals`.
 
 ## Roadmap
