@@ -5,7 +5,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.adapters import SourceError, SourceNotAvailable, get_source
+from app.adapters import AVAILABLE_SOURCES, SourceError, SourceNotAvailable, get_source
 from app.config import settings
 from app.db import engine, get_session
 from app.ingest import ingest_if_stale
@@ -40,6 +40,7 @@ class IngestOut(BaseModel):
 
 class DealOut(BaseModel):
     listing_id: int
+    source: str
     name: str
     kind: str
     star_class: int | None
@@ -91,8 +92,22 @@ def ingest_endpoint(body: IngestIn, session: Session = Depends(get_session)):
 def deals(
     city: str,
     stay_date: date,
+    source: str | None = Query(
+        None,
+        description=(
+            "Only use listings from this source. Omit it to use all real sources; the "
+            "synthetic 'fixture' source is excluded unless you ask for it explicitly."
+        ),
+    ),
     min_discount: float = Query(0.2, ge=0.0, lt=1.0),
     limit: int = Query(20, ge=1, le=100),
     session: Session = Depends(get_session),
 ):
-    return find_deals(session, city, stay_date, min_discount=min_discount, limit=limit)
+    if source is not None and source not in AVAILABLE_SOURCES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unknown source: {source}. Available: {', '.join(AVAILABLE_SOURCES)}",
+        )
+    return find_deals(
+        session, city, stay_date, min_discount=min_discount, limit=limit, source=source
+    )
