@@ -1,4 +1,3 @@
-from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta
 
 from fastapi import Depends, FastAPI, HTTPException, Query
@@ -7,20 +6,14 @@ from sqlalchemy.orm import Session
 
 from app.adapters import AVAILABLE_SOURCES, SourceError, SourceNotAvailable, get_source
 from app.config import settings
-from app.db import engine, get_session
+from app.db import get_session
 from app.ingest import ingest_if_stale
-from app.models import Base
 from app.scoring import find_deals
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    # Still create_all. Replaced by Alembic migrations in the next milestone.
-    Base.metadata.create_all(engine)
-    yield
-
-
-app = FastAPI(title="StayDip", lifespan=lifespan)
+# The schema is managed by Alembic migrations (see alembic/). Run `alembic upgrade head`
+# before starting the server; the app does not create tables itself.
+app = FastAPI(title="StayDip")
 
 
 class IngestIn(BaseModel):

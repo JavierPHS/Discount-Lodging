@@ -16,6 +16,7 @@ docker compose up -d                      # Postgres (+ pgvector), also creates 
 cd backend
 python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
+alembic upgrade head                      # create/upgrade the database tables
 uvicorn app.main:app --reload             # API docs at http://localhost:8000/docs
 ```
 
@@ -62,6 +63,30 @@ city and night within `INGEST_MIN_INTERVAL_MINUTES` (default 360); the response 
 
 Prices are compared **before taxes and fees** where Google provides that figure.
 
+## Database migrations (Alembic)
+
+The database schema is versioned in `backend/alembic/versions/`. The app never creates tables
+itself, so run migrations whenever you set up a database or pull new code:
+
+```bash
+cd backend
+alembic upgrade head                                  # apply all pending migrations
+alembic current                                       # which revision is this database at?
+alembic history                                       # list all revisions
+alembic revision --autogenerate -m "add rating column"  # write a migration from model changes
+alembic downgrade -1                                  # undo the most recent migration
+alembic check                                         # fail if models and migrations disagree
+```
+
+Workflow for a schema change: edit `app/models.py`, run `alembic revision --autogenerate -m "..."`,
+**read the generated file in `alembic/versions/`** (autogenerate can miss things such as column
+renames), then `alembic upgrade head`. Commit the model and the migration together. The test
+suite builds its database from the migrations and fails if the models and migrations drift apart.
+
+**Existing database created before Alembic?** Either start fresh (`docker compose down -v`, then
+`docker compose up -d` and `alembic upgrade head`; this deletes all data), or keep your data and
+tell Alembic the tables already exist: `alembic stamp head`.
+
 ## Fake data vs real data
 
 The synthetic `fixture` source is for development and tests. So it can't pollute real results,
@@ -95,12 +120,13 @@ docker compose exec db psql -U staydip -d staydip -c "DELETE FROM price_snapshot
 - `app/scoring.py` — one SQL query: latest snapshot per listing, median price per
   (kind, star class) among the selected sources, and how far below that median each listing is.
 - `app/main.py` — `/health`, `POST /ingest`, `GET /deals`.
+- `alembic/` — database migrations; `0001_initial_schema.py` creates `listings` and `price_snapshots`.
 
 ## Roadmap
 
 1. [x] Vertical slice on synthetic data
 2. [x] Real data adapter (Google Hotels via SerpApi) with quota protection
-3. [ ] Alembic migrations (replace `create_all`)
+3. [x] Alembic migrations
 4. [ ] LLM query parsing ("quiet, pet-friendly, under $90") into structured filters
 5. [ ] Review-risk agent plus a labeled eval set
 6. [ ] pgvector semantic search
