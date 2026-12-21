@@ -44,6 +44,13 @@ DEALS_SQL = text(
      AND baseline.star_class IS NOT DISTINCT FROM latest.star_class
     WHERE baseline.peer_count >= :min_peers
       AND latest.nightly_price < baseline.median_price * (1 - :min_discount)
+      -- The filters below apply to the final results only. They must NOT move into the
+      -- "latest" CTE, or they would change the medians that every listing is compared against.
+      AND (CAST(:kinds_csv AS text) IS NULL
+           OR latest.kind = ANY(string_to_array(CAST(:kinds_csv AS text), ',')))
+      AND (CAST(:min_star AS integer) IS NULL OR latest.star_class >= CAST(:min_star AS integer))
+      AND (CAST(:max_star AS integer) IS NULL OR latest.star_class <= CAST(:max_star AS integer))
+      AND (CAST(:max_price AS numeric) IS NULL OR latest.nightly_price <= CAST(:max_price AS numeric))
     ORDER BY pct_below_median DESC
     LIMIT :limit
     """
@@ -58,11 +65,19 @@ def find_deals(
     min_peers: int = 5,
     limit: int = 20,
     source: str | None = None,
+    kinds: list[str] | None = None,
+    min_star: int | None = None,
+    max_star: int | None = None,
+    max_price: float | None = None,
 ) -> list[dict]:
     """Find listings priced well below comparable ones.
 
     source=None uses every real source (everything except the synthetic fixture source).
     Pass a source name, including "fixture", to use only that source.
+
+    kinds / min_star / max_star / max_price narrow the results. They are applied after the
+    price baselines are computed, so a price cap never changes what counts as "cheap".
+    A star filter excludes listings with no star class (such as rentals).
     """
     result = session.execute(
         DEALS_SQL,
@@ -70,6 +85,10 @@ def find_deals(
             "city": city,
             "stay_date": stay_date.isoformat(),
             "source": source,
+            "kinds_csv": ",".join(kinds) if kinds else None,
+            "min_star": min_star,
+            "max_star": max_star,
+            "max_price": max_price,
             "excluded_source": FIXTURE_SOURCE,
             "min_discount": min_discount,
             "min_peers": min_peers,

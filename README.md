@@ -1,10 +1,10 @@
-# StayDip
+# cheap-lodging
 
 Search a city and a night, and find lodging that is unusually cheap *compared to similar places*,
 not just cheap in absolute terms.
 
-**Status: Milestone 2.** Real Google Hotels prices (via SerpApi) alongside the synthetic data
-source. No frontend or LLM features yet.
+**Status: Milestone 4.** Real Google Hotels prices (via SerpApi), a versioned database schema,
+and natural-language search. No frontend yet.
 
 ## Quickstart
 
@@ -24,6 +24,8 @@ uvicorn app.main:app --reload             # API docs at http://localhost:8000/do
 
 Easiest way to try it: open `http://localhost:8000/docs`, expand `POST /ingest`, click
 "Try it out", then do the same for `GET /deals`.
+
+To search in plain English instead, see "Natural-language search" below.
 
 Or with curl (Mac/Linux):
 
@@ -107,6 +109,24 @@ Fake rows are never deleted automatically. To remove them from your dev database
 docker compose exec db psql -U staydip -d staydip -c "DELETE FROM price_snapshots WHERE listing_id IN (SELECT id FROM listings WHERE source = 'fixture'); DELETE FROM listings WHERE source = 'fixture';"
 ```
 
+## Natural-language search
+
+`POST /search` turns a plain-English request into structured filters with an LLM and returns
+the matching deals. It also reports what it understood, and lists wishes it cannot filter on yet
+(such as "pet friendly") instead of dropping them.
+
+1. Create an API key at the [Anthropic Console](https://console.anthropic.com) and add
+   `ANTHROPIC_API_KEY=...` to your `.env`. Restart the server.
+2. Ingest some data first (`/search` only searches what you have already ingested), then:
+
+```bash
+curl -X POST localhost:8000/search -H 'content-type: application/json' \
+  -d '{"query": "pet friendly motels in Austin under $80 on January 16", "source": "fixture"}'
+```
+
+Measure how accurate the parsing is with `python -m evals.run_parse_eval` (run from `backend/`).
+Details, design notes, and limits are in [docs/natural-language-search.md](docs/natural-language-search.md).
+
 ## How it works
 
 - `app/adapters/` — every data provider implements `LodgingSource` and returns `RawListing`s.
@@ -119,7 +139,10 @@ docker compose exec db psql -U staydip -d staydip -c "DELETE FROM price_snapshot
   and skips metered sources whose data is still fresh.
 - `app/scoring.py` — one SQL query: latest snapshot per listing, median price per
   (kind, star class) among the selected sources, and how far below that median each listing is.
-- `app/main.py` — `/health`, `POST /ingest`, `GET /deals`.
+- `app/main.py` — `/health`, `POST /ingest`, `GET /deals`; mounts the search router.
+- `app/routes_search.py`, `app/nlq.py`, `app/nlq_prompt.py` — `POST /search`: the prompt and tool
+  schema, the parser (structured output, validation, retry with feedback), and the route.
+- `evals/` — a labeled set of 25 queries and a script that scores the parser's accuracy.
 - `alembic/` — database migrations; `0001_initial_schema.py` creates `listings` and `price_snapshots`.
 
 ## Roadmap
@@ -127,7 +150,7 @@ docker compose exec db psql -U staydip -d staydip -c "DELETE FROM price_snapshot
 1. [x] Vertical slice on synthetic data
 2. [x] Real data adapter (Google Hotels via SerpApi) with quota protection
 3. [x] Alembic migrations
-4. [ ] LLM query parsing ("quiet, pet-friendly, under $90") into structured filters
+4. [x] LLM query parsing ("quiet, pet-friendly, under $90") into structured filters
 5. [ ] Review-risk agent plus a labeled eval set
 6. [ ] pgvector semantic search
 7. [ ] Next.js frontend, Langfuse tracing, scheduled snapshots and alerts, AWS deployment

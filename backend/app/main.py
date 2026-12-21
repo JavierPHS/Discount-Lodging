@@ -1,4 +1,4 @@
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 from pydantic import BaseModel
@@ -8,12 +8,15 @@ from app.adapters import AVAILABLE_SOURCES, SourceError, SourceNotAvailable, get
 from app.config import settings
 from app.db import get_session
 from app.ingest import ingest_if_stale
+from app.routes_search import router as search_router
+from app.schemas import DealOut
 from app.scoring import find_deals
 
 
 # The schema is managed by Alembic migrations (see alembic/). Run `alembic upgrade head`
 # before starting the server; the app does not create tables itself.
-app = FastAPI(title="StayDip")
+app = FastAPI(title="cheap-lodging")
+app.include_router(search_router)
 
 
 class IngestIn(BaseModel):
@@ -29,23 +32,6 @@ class IngestOut(BaseModel):
     stay_date: date
     listings_ingested: int
     skipped: bool = False  # True if recent data already existed and no search was spent
-
-
-class DealOut(BaseModel):
-    listing_id: int
-    source: str
-    name: str
-    kind: str
-    star_class: int | None
-    url: str | None
-    lat: float
-    lng: float
-    nightly_price: float
-    currency: str
-    captured_at: datetime
-    median_price: float
-    peer_count: int
-    pct_below_median: float
 
 
 @app.get("/health")

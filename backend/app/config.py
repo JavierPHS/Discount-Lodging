@@ -14,5 +14,10 @@ class Settings(BaseSettings):
     # within this window unless you pass force=true.
     ingest_min_interval_minutes: int = 360
 
+    # Needed only for natural-language search. Get one at https://console.anthropic.com
+    anthropic_api_key: str | None = None
+    # A small, fast model is plenty for turning a sentence into filters.
+    parser_model: str = "claude-haiku-5-5"
+
 
 settings = Settings()
